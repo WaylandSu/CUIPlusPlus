@@ -1,15 +1,16 @@
 # CUI++ - OOP C++ wrapper for CUI
 # =================================
 # Builds a header-only CUI++ interface library plus example apps.
-# The CUI library itself is compiled from its source tree (default: the local
-# CUI-master workspace), so the whole thing builds offline with no admin rights.
+# The CUI library itself is compiled from its source tree. By default CUI++ looks
+# for a sibling checkout at ../CUI; no package manager or network access is needed
+# once both repositories are on disk.
 #
-# Configure examples:
-#   cmake -S . -B build -DCUI_SOURCE_DIR=../CUI-Workspace/CUI-master
-#   cmake --build build -j
+# Configure:
+#   cmake -S . -B build -DCUI_SOURCE_DIR=../CUI
+#   cmake --build build
 #
-# If CUI is installed elsewhere, point CUI_SOURCE_DIR at any directory that
-# contains CUI's CMakeLists.txt.
+# CUI_SOURCE_DIR may point at any directory that contains CUI's CMakeLists.txt.
+# It can also be supplied through the CUI_SOURCE_DIR environment variable.
 
 cmake_minimum_required(VERSION 3.14)
 project(cuiplusplus
@@ -26,26 +27,34 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(CUIXX_BUILD_EXAMPLES "Build the CUI++ example programs" ON)
 option(CUIXX_BUILD_SHARED_CUI "Build CUI itself as a shared library" OFF)
-# Some bundled MinGW toolchains (e.g. this w64devkit) ship without the LTO
-# plugin, while CUI enables -flto for Release by default. Disable it there.
+# Some MinGW toolchains ship without the LTO plugin, while CUI enables -flto for
+# Release by default. Keep LTO disabled by default for portability; turn this off
+# explicitly on toolchains that support it.
 option(CUIXX_DISABLE_CUI_LTO "Disable CUI's LTO flags (for toolchains without LTO support)" ON)
 
 # ---- locate the CUI source tree --------------------------------------------
 set(CUI_SOURCE_DIR "" CACHE PATH "Path to the CUI source tree (contains CMakeLists.txt)")
+if(NOT CUI_SOURCE_DIR AND DEFINED ENV{CUI_SOURCE_DIR} AND EXISTS "$ENV{CUI_SOURCE_DIR}/CMakeLists.txt")
+    set(CUI_SOURCE_DIR "$ENV{CUI_SOURCE_DIR}" CACHE PATH "Path to the CUI source tree" FORCE)
+    message(STATUS "CUI++: using CUI source from CUI_SOURCE_DIR environment variable")
+endif()
 if(NOT CUI_SOURCE_DIR)
-    # Sensible default for this machine's workspace layout.
+    # Look for a CUI checkout next to this repository.
     get_filename_component(_parent "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-    set(_guess "${_parent}/CUI-Workspace/CUI-master")
-    if(EXISTS "${_guess}/CMakeLists.txt")
-        set(CUI_SOURCE_DIR "${_guess}" CACHE PATH "Path to the CUI source tree" FORCE)
-        message(STATUS "CUI++: auto-detected CUI source at ${CUI_SOURCE_DIR}")
-    endif()
+    foreach(_guess "${_parent}/CUI" "${_parent}/CUI-master")
+        if(EXISTS "${_guess}/CMakeLists.txt")
+            set(CUI_SOURCE_DIR "${_guess}" CACHE PATH "Path to the CUI source tree" FORCE)
+            message(STATUS "CUI++: auto-detected CUI source at ${CUI_SOURCE_DIR}")
+            break()
+        endif()
+    endforeach()
 endif()
 
 if(NOT CUI_SOURCE_DIR OR NOT EXISTS "${CUI_SOURCE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR
         "CUI++: CUI source tree not found.\n"
-        "Pass -DCUI_SOURCE_DIR=<path> pointing at a directory containing CUI's CMakeLists.txt.")
+        "Clone CUI next to this repository as ../CUI, or pass\n"
+        "-DCUI_SOURCE_DIR=<path> pointing at a directory containing CUI's CMakeLists.txt.")
 endif()
 
 # Build CUI with only the app layer; examples/tests off (avoid name clashes).
