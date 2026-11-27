@@ -1,0 +1,1 @@
+dock1 h0.23([*Scene tree,Assets],h0.62(v0.66([*Viewport],[*Log]),[*Inspector]))
