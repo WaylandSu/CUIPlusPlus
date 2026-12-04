@@ -4265,6 +4265,10 @@ public:
         toggle_on_ = true; toggle_value_ = initial; return *this;
     }
     ToolButton& disabled(bool v = true)  { options_.disabled(v); return *this; }
+    ToolButton& tone(Tone v)             { options_.tone(v); return *this; }
+    /* Change the visible label while keeping the widget identity stable.
+     * CUI treats "text###key" as a changing label with a fixed key. */
+    ToolButton& setText(std::string v)   { options_.label(std::move(v)); return *this; }
     void setToggled(bool v)              { toggle_value_ = v; }
     bool toggled() const                 { return toggle_value_; }
     bool isToggle() const                { return toggle_on_; }

@@ -27,6 +27,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(CUIXX_BUILD_EXAMPLES "Build the CUI++ example programs" ON)
 option(CUIXX_BUILD_SHARED_CUI "Build CUI itself as a shared library" OFF)
+option(CUIXX_BUILD_SVG_TOOLS "Build the build-time SVG -> .cuivg compiler" ON)
 # Some MinGW toolchains ship without the LTO plugin, while CUI enables -flto for
 # Release by default. Keep LTO disabled by default for portability; turn this off
 # explicitly on toolchains that support it.
@@ -80,6 +81,29 @@ target_link_libraries(cuiplusplus INTERFACE cui::cui)
 target_compile_features(cuiplusplus INTERFACE cxx_std_11)
 add_library(cuiplusplus::cuiplusplus ALIAS cuiplusplus)
 
+# ---- build-time SVG compiler + binary icon assets --------------------------
+set(CUIXX_CUIVG_FILES "")
+if(CUIXX_BUILD_SVG_TOOLS)
+    add_executable(cuixx_svg_compile tools/svg_compile.cpp)
+    target_include_directories(cuixx_svg_compile PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CUI_SOURCE_DIR}/include)
+
+    file(GLOB CUIXX_ICON_SVGS "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/*.svg")
+    foreach(_svg ${CUIXX_ICON_SVGS})
+        get_filename_component(_name "${_svg}" NAME_WE)
+        set(_out "${CMAKE_CURRENT_BINARY_DIR}/${_name}.cuivg")
+        add_custom_command(
+            OUTPUT "${_out}"
+            COMMAND cuixx_svg_compile "${_svg}" "${_out}" --quality 3
+            DEPENDS cuixx_svg_compile "${_svg}"
+            COMMENT "Compiling SVG ${_name} -> .cuivg"
+            VERBATIM)
+        list(APPEND CUIXX_CUIVG_FILES "${_out}")
+    endforeach()
+    add_custom_target(cuixx_icons DEPENDS ${CUIXX_CUIVG_FILES})
+endif()
+
 # ---- examples ---------------------------------------------------------------
 if(CUIXX_BUILD_EXAMPLES)
     function(cuixx_example name source)
@@ -113,6 +137,22 @@ if(CUIXX_BUILD_EXAMPLES)
     cuixx_example(cuixx_disclosure examples/disclosure.cpp)
     cuixx_example(cuixx_inputs    examples/inputs.cpp)
     cuixx_example(cuixx_canvas    examples/canvas.cpp)
+    cuixx_example(cuixx_svg       examples/svg.cpp)
+    cuixx_example(cuixx_binding   examples/binding.cpp)
+    cuixx_example(cuixx_binding_showcase examples/binding_showcase.cpp)
+    if(CUIXX_BUILD_SVG_TOOLS)
+        cuixx_example(cuixx_svg_binary examples/svg_binary.cpp)
+        target_compile_definitions(cuixx_svg_binary PRIVATE
+            CUIXX_ICON_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+        add_dependencies(cuixx_svg_binary cuixx_icons)
+
+        # Showcase combining text SVG and build-time compiled .cuivg assets.
+        cuixx_example(cuixx_svg_showcase examples/svg_showcase.cpp)
+        target_compile_definitions(cuixx_svg_showcase PRIVATE
+            CUIXX_SVG_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/icons"
+            CUIXX_ICON_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+        add_dependencies(cuixx_svg_showcase cuixx_icons)
+    endif()
     cuixx_example(cuixx_nodes     examples/nodes.cpp)
     cuixx_example(cuixx_motion    examples/motion.cpp)
     cuixx_example(cuixx_media     examples/media.cpp)
@@ -134,8 +174,24 @@ option(CUIXX_BUILD_TESTS "Build the CUI++ smoke test" ON)
 if(CUIXX_BUILD_TESTS)
     add_executable(cuixx_smoke tests/smoke.cpp)
     target_link_libraries(cuixx_smoke PRIVATE cuiplusplus::cuiplusplus)
+    add_executable(cuixx_svg_test tests/svg_test.cpp)
+    target_link_libraries(cuixx_svg_test PRIVATE cuiplusplus::cuiplusplus)
+    add_executable(cuixx_binding_test tests/binding_test.cpp)
+    target_link_libraries(cuixx_binding_test PRIVATE cuiplusplus::cuiplusplus)
+    if(CUIXX_BUILD_SVG_TOOLS)
+        add_executable(cuixx_svg_binary_test tests/svg_binary_test.cpp)
+        target_link_libraries(cuixx_svg_binary_test PRIVATE cuiplusplus::cuiplusplus)
+        target_compile_definitions(cuixx_svg_binary_test PRIVATE
+            CUIXX_CUIVG_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+        add_dependencies(cuixx_svg_binary_test cuixx_icons)
+    endif()
     if(MSVC)
         target_compile_definitions(cuixx_smoke PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_definitions(cuixx_svg_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_definitions(cuixx_binding_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+        if(TARGET cuixx_svg_binary_test)
+            target_compile_definitions(cuixx_svg_binary_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endif()
     endif()
 endif()
 

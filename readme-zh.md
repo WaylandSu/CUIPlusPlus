@@ -276,3 +276,29 @@ return app.run();
 4. **主题 / 颜色**：优先使用 `Color::accent()` 这类语义 token，以便自动跟随明暗主题。
 
 新增一类封装时，建议在 `tests/smoke.cpp` 中加入对应控件以验证闭环。
+
+---
+
+## 11. 许可证
+
+CUI++ 使用 **Apache License 2.0** 协议。
+
+Copyright 2026 WaylandSu
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+完整协议文本见 [LICENSE](LICENSE)。
+
+底层 [CUI](https://github.com/yappologistic/CUI) 是独立项目，使用 MIT 协议
+（Copyright (c) 2026 The CUI authors）。本项目不会改变其授权条款，具体条款
+请参阅 CUI 仓库自带的 `LICENSE` 文件。

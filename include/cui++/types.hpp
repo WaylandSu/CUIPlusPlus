@@ -2957,6 +2957,7 @@ public:
     ToolOptions& shortcut(std::string v) { shortcut_ = std::move(v); return *this; }
     ToolOptions& toggle(bool* v)         { toggle_ = v; return *this; }
     ToolOptions& disabled(bool v = true) { o_.disabled = v; return *this; }
+    ToolOptions& tone(Tone v)            { o_.tone = detail::to_c(v); return *this; }
     const cui_tool_opts& native() const {
         o_.label    = label_.empty()    ? nullptr : label_.c_str();
         o_.tooltip  = tooltip_.empty()  ? nullptr : tooltip_.c_str();
@@ -5570,8 +5571,23 @@ public:
         if (t_) { t_->radius_control = control; t_->radius_panel = panel; t_->radius_surface = surface; }
         return *this;
     }
+    /* Corner radius of modal dialog / sheet panels, independent of card
+     * surfaces so a dense UI can tighten dialogs without shrinking cards. */
+    ThemeStyle& radiusDialog(float v) { if (t_) t_->radius_dialog = v; return *this; }
     ThemeStyle& controlHeights(float sm, float md, float lg) {
         if (t_) { t_->control_sm = sm; t_->control_md = md; t_->control_lg = lg; }
+        return *this;
+    }
+    /* Density of input/select/scrub fields: horizontal text padding and the
+     * padding on the icon side (usually kept a little wider). */
+    ThemeStyle& fieldPadding(float text, float icon) {
+        if (t_) { t_->field_pad = text; t_->field_pad_icon = icon; }
+        return *this;
+    }
+    /* Density of property inspectors: row height, the width below which rows
+     * stack label-over-editor, and the gap between the two columns. */
+    ThemeStyle& inspector(float rowHeight, float stackWidth, float labelGap) {
+        if (t_) { t_->insp_row = rowHeight; t_->insp_stack_width = stackWidth; t_->insp_gap = labelGap; }
         return *this;
     }
     ThemeStyle& textSizes(float xs, float sm, float body, float lg) {
@@ -5604,6 +5620,12 @@ public:
     float radiusControl() const  { return t_ ? t_->radius_control : 0.0f; }
     float radiusPanel() const    { return t_ ? t_->radius_panel : 0.0f; }
     float radiusSurface() const  { return t_ ? t_->radius_surface : 0.0f; }
+    float radiusDialog() const   { return t_ ? t_->radius_dialog : 0.0f; }
+    float fieldPadding() const   { return t_ ? t_->field_pad : 0.0f; }
+    float fieldIconPadding() const { return t_ ? t_->field_pad_icon : 0.0f; }
+    float inspectorRowHeight() const { return t_ ? t_->insp_row : 0.0f; }
+    float inspectorStackWidth() const { return t_ ? t_->insp_stack_width : 0.0f; }
+    float inspectorGap() const   { return t_ ? t_->insp_gap : 0.0f; }
     float motion() const         { return t_ ? t_->motion : 0.0f; }
     float fontScale() const      { return t_ ? t_->font_scale : 0.0f; }
     float textBody() const       { return t_ ? t_->text_body : 0.0f; }

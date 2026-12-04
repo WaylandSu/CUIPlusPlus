@@ -22,6 +22,11 @@
  *   window.hpp  -> Window (root container)
  *   app.hpp     -> App (event loop around cui_app)
  *   context.hpp -> Context + SoftwareRenderer / GlRenderer (headless / embed)
+ *
+ * Opt-in add-ons (include explicitly when needed):
+ *   binding.hpp -> Property<T>, BindingGroup, FormModel (data binding)
+ *   svg.hpp     -> text SVG rasterizer and Svg widget
+ *   svg_binary.hpp -> .cuivg binary display-list runtime (no XML parsing)
  */
 #ifndef CUIPLUS_HPP
 #define CUIPLUS_HPP
