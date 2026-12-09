@@ -35,6 +35,8 @@ enum class ButtonStyle { Default, Secondary, Primary, Outline, Ghost, Danger, Li
 enum class ControlSize { Medium, Small, Large };
 enum class Align       { Default, Start, Center, End, Stretch };
 enum class Justify     { Start, Center, End, Between, Around };
+/* CUI container directions; used by Flex / Grid / Stack. */
+enum class LayoutDirection { Column, Row, Stack, Grid };
 enum class Tone        { Neutral, Success, Warning, Danger, Info, Violet, Teal, Rose, Accent };
 
 /* Text category (CUI 'Text' section) */
@@ -178,6 +180,14 @@ inline cui_align to_c(Align v) {
         case Align::End:     return CUI_ALIGN_END;
         case Align::Stretch: return CUI_ALIGN_STRETCH;
         default:             return CUI_ALIGN_DEFAULT;
+    }
+}
+inline cui_dir to_c(LayoutDirection v) {
+    switch (v) {
+        case LayoutDirection::Row:   return CUI_ROW;
+        case LayoutDirection::Stack: return CUI_STACK;
+        case LayoutDirection::Grid:  return CUI_GRID;
+        default:                     return CUI_COLUMN;
     }
 }
 inline cui_justify to_c(Justify v) {
@@ -5825,6 +5835,15 @@ public:
     BoxStyle& scrollY(bool v = true)  { o_.scroll_y = v; return *this; }
     BoxStyle& clip(bool v = true)     { o_.clip = v; return *this; }
     BoxStyle& wrap(bool v = true)     { o_.wrap = v; return *this; }
+    /* Constraint layout: min/max in logical pixels, plus grid column rules. */
+    BoxStyle& minWidth(float v)       { o_.min_width = v; return *this; }
+    BoxStyle& maxWidth(float v)       { o_.max_width = v; return *this; }
+    BoxStyle& minHeight(float v)      { o_.min_height = v; return *this; }
+    BoxStyle& maxHeight(float v)      { o_.max_height = v; return *this; }
+    BoxStyle& columns(int v)          { o_.columns = v; return *this; }
+    BoxStyle& minColumnWidth(float v) { o_.min_column_width = v; return *this; }
+    BoxStyle& direction(LayoutDirection v) { o_.dir = detail::to_c(v); return *this; }
+    BoxStyle& scrollX(bool v = true)  { o_.scroll_x = v; return *this; }
 
     const cui_box& native() const { return o_; }
 

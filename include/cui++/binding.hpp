@@ -207,6 +207,53 @@ private:
 };
 
 /* --------------------------------------------------------------------- */
+/* ObservableVector<T> - observable collection for list-style widgets      */
+/* --------------------------------------------------------------------- */
+template <class T>
+class ObservableVector {
+public:
+    typedef std::vector<T> value_type;
+
+    ObservableVector() : property_() {}
+    explicit ObservableVector(value_type v) : property_(std::move(v)) {}
+
+    const value_type& get() const   { return property_.get(); }
+    const value_type& value() const { return property_.value(); }
+    std::size_t size() const        { return property_.get().size(); }
+    bool empty() const              { return property_.get().empty(); }
+    const T& operator[](std::size_t i) const { return property_.get()[i]; }
+
+    void assign(value_type v) { property_.set(std::move(v)); }
+    void push_back(const T& v) {
+        value_type next = property_.get();
+        next.push_back(v);
+        property_.set(next);
+    }
+    bool erase(std::size_t i) {
+        value_type next = property_.get();
+        if (i >= next.size()) return false;
+        next.erase(next.begin() + static_cast<std::ptrdiff_t>(i));
+        property_.set(next);
+        return true;
+    }
+    void clear() {
+        if (!property_.get().empty()) {
+            value_type empty;
+            property_.set(empty);
+        }
+    }
+
+    template <class F>
+    Connection onChange(F fn) { return property_.onChange(std::move(fn)); }
+
+    Property<value_type>& property() { return property_; }
+    const Property<value_type>& property() const { return property_; }
+
+private:
+    Property<value_type> property_;
+};
+
+/* --------------------------------------------------------------------- */
 /* Binding<T> - keeps a model property and a widget value in sync          */
 /* --------------------------------------------------------------------- */
 namespace detail {
@@ -440,7 +487,43 @@ public:
         return adopt<detail::IndexAdapter<RadioGroup>, RadioGroup>(model, widget);
     }
 
+    /* Collections: one-way item synchronization to list-style widgets.
+     * Selection stays a separate Property<int>, bound with bindIndex(). */
+    Connection bindItems(ObservableVector<std::string>& model, Select& widget) {
+        return adoptItems(model.property(), widget);
+    }
+    Connection bindItems(ObservableVector<std::string>& model, Segmented& widget) {
+        return adoptItems(model.property(), widget);
+    }
+    Connection bindItems(ObservableVector<std::string>& model, RadioGroup& widget) {
+        return adoptItems(model.property(), widget);
+    }
+    Connection bindItems(Property<std::vector<std::string> >& model, Select& widget) {
+        return adoptItems(model, widget);
+    }
+    Connection bindItems(Property<std::vector<std::string> >& model, Segmented& widget) {
+        return adoptItems(model, widget);
+    }
+    Connection bindItems(Property<std::vector<std::string> >& model, RadioGroup& widget) {
+        return adoptItems(model, widget);
+    }
+    Connection bindItems(ObservableVector<std::string>& model, ToggleGroup& widget) {
+        widget.setLabels(model.get());
+        return model.onChange([&widget](const std::vector<std::string>&,
+                                        const std::vector<std::string>& v) {
+            widget.setLabels(v);
+        });
+    }
+
 private:
+    template <class W>
+    Connection adoptItems(Property<std::vector<std::string> >& model, W& widget) {
+        widget.setItems(model.get());
+        return model.onChange([&widget](const std::vector<std::string>&,
+                                        const std::vector<std::string>& v) {
+            widget.setItems(v);
+        });
+    }
     template <class Adapter, class W, class T>
     Binding<T>& adopt(Property<T>& model, W& widget) {
         Binding<T>& binding = add(model,

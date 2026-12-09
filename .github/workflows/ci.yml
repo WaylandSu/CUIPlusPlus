@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: CUIPlusPlus
+      - uses: actions/checkout@v4
+        with:
+          repository: yappologistic/CUI
+          ref: v1.4.0
+          path: CUI
+      - name: Install compiler and display server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.compiler }} xvfb
+      - name: Configure and build
+        env:
+          CC: ${{ matrix.compiler == 'clang' && 'clang' || 'gcc' }}
+          CXX: ${{ matrix.compiler == 'clang' && 'clang++' || 'g++' }}
+        run: |
+          cmake -S CUIPlusPlus -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCUI_SOURCE_DIR="$GITHUB_WORKSPACE/CUI"
+          cmake --build build --parallel
+      - name: Smoke test
+        run: xvfb-run -a ./build/cuixx_smoke
+
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: CUIPlusPlus
+      - uses: actions/checkout@v4
+        with:
+          repository: yappologistic/CUI
+          ref: v1.4.0
+          path: CUI
+      - name: Configure and build
+        run: |
+          cmake -S CUIPlusPlus -B build -DCUI_SOURCE_DIR="$env:GITHUB_WORKSPACE/CUI"
+          cmake --build build --config ${{ matrix.configuration }} --parallel
+      - name: Smoke test
+        run: ./build/${{ matrix.configuration }}/cuixx_smoke.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: CUIPlusPlus
+      - uses: actions/checkout@v4
+        with:
+          repository: yappologistic/CUI
+          ref: v1.4.0
+          path: CUI
+      - name: Configure and build
+        run: |
+          cmake -S CUIPlusPlus -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCUI_SOURCE_DIR="$GITHUB_WORKSPACE/CUI"
+          cmake --build build --parallel

@@ -70,7 +70,7 @@ if(CUIXX_DISABLE_CUI_LTO AND MINGW)
     set(MINGW FALSE)
 endif()
 
-add_subdirectory("${CUI_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/cui" EXCLUDE_FROM_ALL)
+add_subdirectory("${CUI_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/cui")
 
 # ---- CUI++ header-only interface library -----------------------------------
 add_library(cuiplusplus INTERFACE)
@@ -140,6 +140,8 @@ if(CUIXX_BUILD_EXAMPLES)
     cuixx_example(cuixx_svg       examples/svg.cpp)
     cuixx_example(cuixx_binding   examples/binding.cpp)
     cuixx_example(cuixx_binding_showcase examples/binding_showcase.cpp)
+    cuixx_example(cuixx_framework_showcase examples/framework_showcase.cpp)
+    cuixx_example(cuixx_framework_p2_showcase examples/framework_p2_showcase.cpp)
     if(CUIXX_BUILD_SVG_TOOLS)
         cuixx_example(cuixx_svg_binary examples/svg_binary.cpp)
         target_compile_definitions(cuixx_svg_binary PRIVATE
@@ -178,6 +180,10 @@ if(CUIXX_BUILD_TESTS)
     target_link_libraries(cuixx_svg_test PRIVATE cuiplusplus::cuiplusplus)
     add_executable(cuixx_binding_test tests/binding_test.cpp)
     target_link_libraries(cuixx_binding_test PRIVATE cuiplusplus::cuiplusplus)
+    add_executable(cuixx_framework_test tests/framework_test.cpp)
+    target_link_libraries(cuixx_framework_test PRIVATE cuiplusplus::cuiplusplus)
+    add_executable(cuixx_framework_p2_test tests/framework_p2_test.cpp)
+    target_link_libraries(cuixx_framework_p2_test PRIVATE cuiplusplus::cuiplusplus)
     if(CUIXX_BUILD_SVG_TOOLS)
         add_executable(cuixx_svg_binary_test tests/svg_binary_test.cpp)
         target_link_libraries(cuixx_svg_binary_test PRIVATE cuiplusplus::cuiplusplus)
@@ -189,6 +195,8 @@ if(CUIXX_BUILD_TESTS)
         target_compile_definitions(cuixx_smoke PRIVATE _CRT_SECURE_NO_WARNINGS)
         target_compile_definitions(cuixx_svg_test PRIVATE _CRT_SECURE_NO_WARNINGS)
         target_compile_definitions(cuixx_binding_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_definitions(cuixx_framework_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_definitions(cuixx_framework_p2_test PRIVATE _CRT_SECURE_NO_WARNINGS)
         if(TARGET cuixx_svg_binary_test)
             target_compile_definitions(cuixx_svg_binary_test PRIVATE _CRT_SECURE_NO_WARNINGS)
         endif()
@@ -196,3 +204,27 @@ if(CUIXX_BUILD_TESTS)
 endif()
 
 message(STATUS "CUI++ configured: C++${CMAKE_CXX_STANDARD}, CUI at ${CUI_SOURCE_DIR}")
+
+# ---- install / package export -------------------------------------------
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/cui++"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(TARGETS cuiplusplus EXPORT cuiplusplusTargets)
+install(EXPORT cuiplusplusTargets
+        NAMESPACE cuiplusplus::
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/cuiplusplus")
+
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/cuiplusplusConfig.cmake"
+    "include(CMakeFindDependencyMacro)\n"
+    "find_dependency(cui)\n"
+    "include(\"\${CMAKE_CURRENT_LIST_DIR}/cuiplusplusTargets.cmake\")\n")
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/cuiplusplusConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion)
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/cuiplusplusConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/cuiplusplusConfigVersion.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/cuiplusplus")

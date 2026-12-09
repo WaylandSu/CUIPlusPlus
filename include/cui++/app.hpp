@@ -22,8 +22,11 @@
 
 #include "window.hpp"
 #include "frame.hpp"
+#include "focus.hpp"
 
+#include <deque>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -35,7 +38,10 @@ public:
 
     explicit App(AppConfig config = AppConfig())
         : config_(std::move(config)), app_(nullptr),
-          window_(config_.appTitle()), preFrameCb_(), frameCb_(), running_(false) {}
+          window_(config_.appTitle()), preFrameCb_(), frameCb_(), running_(false),
+          focus_() {
+        focus_.attach(window_);
+    }
 
     ~App() { destroy(); }
 
@@ -46,6 +52,10 @@ public:
     Window& window() { return window_; }
     const Window& window() const { return window_; }
 
+    /* Retained-tree focus semantics (CUI still owns the visual focus ring). */
+    FocusManager& focus() { return focus_; }
+    const FocusManager& focus() const { return focus_; }
+
     /* Immediate hook before the retained tree: use it when the callback must
      * affect what the widgets paint on this very frame. */
     App& onPreFrame(FrameCallback cb) { preFrameCb_ = std::move(cb); return *this; }
@@ -53,6 +63,15 @@ public:
     /* Immediate hook after the retained tree: convenient for reading back
      * state written by widgets during paint. */
     App& onFrame(FrameCallback cb) { frameCb_ = std::move(cb); return *this; }
+
+    /* Thread-safe: queue a callback to run on the UI thread next frame,
+     * before the retained tree paints. Safe to call from worker threads. */
+    typedef FrameCallback DispatchCallback;
+    App& dispatch(DispatchCallback cb) {
+        std::lock_guard<std::mutex> lock(dispatchMutex_);
+        dispatchQueue_.push_back(std::move(cb));
+        return *this;
+    }
 
     App& title(std::string v) {
         config_.title(std::move(v));
@@ -77,6 +96,12 @@ public:
             /* Apply localization each frame: CUI keeps the table pointer, so
              * the App-owned Strings object is the natural lifetime owner. */
             frame.setStrings(strings_);
+            focus_.rebuild();
+            if (frame.keyPressed(detail::to_c(Key::Tab))) {
+                if (frame.keyMods() & static_cast<int>(Mod::Shift)) focus_.focusPrev();
+                else focus_.focusNext();
+            }
+            drainDispatch(frame);
             if (preFrameCb_) preFrameCb_(frame); // immediate, before the tree
             window_.paint(frame);                // retained widget tree
             if (frameCb_) frameCb_(frame);       // immediate, after the tree
@@ -137,6 +162,19 @@ public:
     }
 
 private:
+    void drainDispatch(Frame& frame) {
+        std::deque<DispatchCallback> local;
+        {
+            std::lock_guard<std::mutex> lock(dispatchMutex_);
+            local.swap(dispatchQueue_);
+        }
+        while (!local.empty()) {
+            DispatchCallback cb = std::move(local.front());
+            local.pop_front();
+            if (cb) cb(frame);
+        }
+    }
+
     void destroy() {
         if (app_) {
             cui_app_destroy(app_);
@@ -152,6 +190,9 @@ private:
     bool running_;
     std::string backend_name_;
     Strings strings_;
+    FocusManager focus_;
+    std::deque<DispatchCallback> dispatchQueue_;
+    std::mutex dispatchMutex_;
 };
 
 /* --------------------------------------------------------------------- */

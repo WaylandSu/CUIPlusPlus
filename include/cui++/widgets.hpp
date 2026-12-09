@@ -262,6 +262,11 @@ public:
     Segmented& fullWidth(bool v)    { full_ = v; return *this; }
     Segmented& icons(std::vector<const char*> v) { icons_ = std::move(v); return *this; }
     Segmented& setIndex(int v)      { index_ = v; return *this; }
+    Segmented& setItems(std::vector<std::string> v) {
+        items_ = std::move(v);
+        if (index_ >= static_cast<int>(items_.size())) index_ = 0;
+        return *this;
+    }
 
     int index() const { return index_; }
     const std::vector<std::string>& items() const { return items_; }
@@ -373,6 +378,12 @@ public:
     ToggleGroup& iconOnly(bool v)   { iconOnly_ = v; return *this; }
     ToggleGroup& size(ControlSize v){ size_ = v; return *this; }
     ToggleGroup& icons(std::vector<const char*> v) { icons_ = std::move(v); return *this; }
+    ToggleGroup& setLabels(std::vector<std::string> v) {
+        labels_ = std::move(v);
+        values_.resize(labels_.size(), false);
+        return *this;
+    }
+    const std::vector<std::string>& labels() const { return labels_; }
 
     bool value(int i) const { return i >= 0 && static_cast<std::size_t>(i) < values_.size() && values_[i]; }
 
@@ -611,6 +622,12 @@ public:
     void trigger(int i = 0) { index_ = i; if (change_) change_(*this, index_); }
     RadioGroup& onChange(Change c) { change_ = std::move(c); return *this; }
     RadioGroup& setIndex(int v)    { index_ = v; return *this; }
+    RadioGroup& setItems(std::vector<std::string> v) {
+        items_ = std::move(v);
+        if (index_ >= static_cast<int>(items_.size())) index_ = 0;
+        return *this;
+    }
+    const std::vector<std::string>& items() const { return items_; }
     int index() const { return index_; }
 
 private:
@@ -905,7 +922,9 @@ public:
     }
 
     void paint(Frame& f) override {
-        InputResult r = f.input(id_.c_str(), data(), size(), o_);
+        InputOptions opts = o_;
+        if (consumeFocusRequest()) opts.autofocus(true);
+        InputResult r = f.input(id_.c_str(), data(), size(), opts);
         if (r.changed() && change_)   change_(*this, text());
         if (r.submitted() && submit_) submit_(*this, text());
     }
@@ -931,7 +950,9 @@ public:
         : TextBufferBase(std::move(initial), capacity) {}
 
     void paint(Frame& f) override {
-        InputResult r = f.textArea(id_.c_str(), data(), size(), o_);
+        InputOptions opts = o_;
+        if (consumeFocusRequest()) opts.autofocus(true);
+        InputResult r = f.textArea(id_.c_str(), data(), size(), opts);
         if (r.changed() && change_)   change_(*this, text());
         if (r.submitted() && submit_) submit_(*this, text());
     }
@@ -959,7 +980,9 @@ public:
     }
 
     void paint(Frame& f) override {
-        InputResult r = f.search(id_.c_str(), data(), size(), o_);
+        InputOptions opts = o_;
+        if (consumeFocusRequest()) opts.autofocus(true);
+        InputResult r = f.search(id_.c_str(), data(), size(), opts);
         if (r.changed() && change_)   change_(*this, text());
         if (r.submitted() && submit_) submit_(*this, text());
     }
@@ -1084,6 +1107,12 @@ public:
 
     Select& onChange(Change c) { change_ = std::move(c); return *this; }
     Select& setIndex(int v)    { index_ = v; return *this; }
+    Select& setItems(std::vector<std::string> v) {
+        items_ = std::move(v);
+        if (index_ >= static_cast<int>(items_.size())) index_ = 0;
+        return *this;
+    }
+    const std::vector<std::string>& items() const { return items_; }
     int index() const          { return index_; }
     std::string selected() const {
         return (index_ >= 0 && index_ < static_cast<int>(items_.size()))

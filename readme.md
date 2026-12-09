@@ -131,13 +131,84 @@ CMake options:
 | `CUI_SOURCE_DIR` | auto-detected | Path to the CUI checkout (contains `CMakeLists.txt`) |
 | `CUIXX_BUILD_EXAMPLES` | `ON` | Build the example programs |
 | `CUIXX_BUILD_TESTS` | `ON` | Build the `cuixx_smoke` test |
+| `CUIXX_BUILD_SVG_TOOLS` | `ON` | Build `cuixx_svg_compile` and compile `.svg` icons into `.cuivg` at build time |
 | `CUIXX_BUILD_SHARED_CUI` | `OFF` | Build CUI as a shared library instead of a static one |
 | `CUIXX_DISABLE_CUI_LTO` | `ON` | Disable CUI's `-flto` flags. Set to `OFF` if your toolchain supports LTO |
 
 > Some MinGW distributions ship without the LTO plugin, so LTO is disabled by default.
 > This only affects CUI's own Release flags.
 
-## 4. Run the examples and the smoke test
+## 4. CUI dependency details
+
+CUI++ is a thin, header-only C++11 wrapper: it does not vendor CUI. Instead, the
+CUI source tree is compiled from a separate checkout in the **same CMake build**,
+so both libraries always use the same compiler, flags and configuration.
+
+### CUI version
+
+The required and tested version is **CUI 1.4.0** (release tag `v1.4.0`, released
+2026-11-11). The version is declared in CUI's `CMakeLists.txt` (`project(... VERSION
+1.4.0)`) and in `include/cui/cui.h` (`CUI_VERSION_MAJOR 1`,
+`CUI_VERSION_MINOR 4`, `CUI_VERSION_PATCH 0`, `CUI_VERSION_STRING "1.4.0"`).
+The clone commands above pin `v1.4.0`; tracking CUI's `master` also works, but
+newer APIs or breaking changes there are outside the tested configuration.
+
+CUI++ only uses CUI's public C API exposed by `include/cui/cui.h`. CUI remains a
+separate MIT-licensed project; see section 16.
+
+### Source directory layout
+
+CUI++ expects the CUI checkout as a **sibling directory**, relative to the CUI++
+repository root:
+
+```
+parent/
+├── CUIPlusPlus/    # this repository (CUI++)
+└── CUI/            # CUI source: CUI/CMakeLists.txt, CUI/include/cui/cui.h
+```
+
+`../CUI-master` is accepted as an alternative for an archive extracted with that
+name. No CUI source files are copied into this repository, and no package manager
+or network access is needed once both checkouts are on disk.
+
+If CUI lives elsewhere, any of these overrides works (the path must contain
+CUI's `CMakeLists.txt`):
+
+- `-DCUI_SOURCE_DIR=/path/to/CUI` when invoking CMake directly
+- `CUI_SOURCE_DIR=/path/to/CUI` as an environment variable
+- `--cui /path/to/CUI` (`scripts/build.sh`) or
+  `-CuiSource C:\path\to\CUI` (`scripts/build.ps1`)
+
+### How the build scripts compile CUI and CUI++ together
+
+`scripts/build.sh` and `scripts/build.ps1` implement the same sequence:
+
+1. Verify that CMake 3.14 or newer is available.
+2. Resolve the CUI directory in this order: explicit option / `CUI_SOURCE_DIR`
+   environment variable / `../CUI` / `../CUI-master`. If no directory contains
+   a `CMakeLists.txt`, the script stops with clone instructions instead of
+   producing a confusing configure error.
+3. Configure CUI++ with `-DCUI_SOURCE_DIR=<resolved absolute path>` and the
+   chosen build type.
+4. CUI++'s `CMakeLists.txt` forces CUI's options for a wrapper build:
+   `CUI_BUILD_EXAMPLES=OFF`, `CUI_BUILD_TESTS=OFF`, `CUI_WITH_APP=ON` (window and
+   event layer required by CUI++), and `CUI_BUILD_SHARED` from
+   `CUIXX_BUILD_SHARED_CUI` (static by default).
+5. CUI is added with `add_subdirectory(CUI_SOURCE_DIR <build>/cui EXCLUDE_FROM_ALL)`.
+   The target `cui::cui` is linked into the header-only `cuiplusplus` interface
+   target, and every CUI++ example and test links `cuiplusplus::cuiplusplus`;
+   CMake therefore builds CUI first and links it into every executable.
+6. For MinGW, `CUIXX_DISABLE_CUI_LTO` is `ON` by default: CUI enables `-flto`
+   for Release, but some MinGW distributions lack the LTO plugin. Set it to
+   `OFF` only when the toolchain supports LTO.
+7. The scripts then build all targets and run `cuixx_smoke` (a hidden-window,
+   self-quitting test), which validates the combined CUI + CUI++ build.
+
+The build-time SVG compiler also includes `${CUI_SOURCE_DIR}/include`, and the
+example helper reuses CUI's `cui_app_target()` when available for GUI subsystem
+and release-size settings.
+
+## 5. Run the examples and the smoke test
 
 Executable locations depend on the generator:
 
@@ -163,7 +234,7 @@ click count and platform backend. The exact values vary by platform.
 Other examples in `examples/` cover text, buttons, inputs, menus, dialogs, tables, charts,
 docking, canvas drawing and more; each one has a `cuixx_*` target.
 
-## 5. Use CUI++ in your own CMake project
+## 6. Use CUI++ in your own CMake project
 
 Add CUI++ as a subdirectory and link the interface target:
 
@@ -178,6 +249,18 @@ add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE cuiplusplus::cuiplusplus)
 ```
 
+You can also install both CUI and CUI++ into a prefix and consume the package:
+
+```sh
+cmake --build build --target cui
+cmake --install build --prefix /path/to/prefix
+```
+
+```cmake
+find_package(cuiplusplus REQUIRED)
+target_link_libraries(my_app PRIVATE cuiplusplus::cuiplusplus)
+```
+
 Because the C++ layer is header-only, you can also skip `add_subdirectory(CUIPlusPlus)` and
 link CUI yourself:
 
@@ -186,13 +269,13 @@ target_include_directories(my_app PRIVATE path/to/CUIPlusPlus/include)
 target_link_libraries(my_app PRIVATE cui::cui)
 ```
 
-## 6. Example: studio.cpp
+## 7. Example: studio.cpp
 
 `examples/studio.cpp` is a C++ port of CUI's `examples/studio.c`: an engine-editor style
 Dock workspace with a toolbar, scene tree, assets, custom-painted viewport, searchable log
 and property inspector. It demonstrates both styles working together in one frame.
 
-## 7. Usage 1: retained widget tree (recommended)
+## 8. Usage 1: retained widget tree (recommended)
 
 ```cpp
 #include <cui++/cui++.hpp>
@@ -232,7 +315,7 @@ Key points:
   `Size::fill()` children such as `Dockspace` get zero size and render blank;
   `tests/smoke.cpp` has a regression assertion for this.
 
-## 8. Usage 2: immediate callbacks (porting legacy code)
+## 9. Usage 2: immediate callbacks (porting legacy code)
 
 ```cpp
 App app(AppConfig().title("Immediate").size(480, 360));
@@ -263,7 +346,7 @@ can be mixed; the per-frame order is:
 frames manually without `App`, `Context::paint()` offers the same `onPreFrame()` /
 `onFrame()` hooks.
 
-## 9. Core concept mapping
+## 10. Core concept mapping
 
 | CUI (C) | CUI++ (C++) |
 |---|---|
@@ -275,7 +358,7 @@ frames manually without `App`, `Context::paint()` offers the same `onPreFrame()`
 | external variables for `clicks`, `on` | widget-owned state + lambda callbacks |
 | `cui_button_ex` and other `*_ex` functions | called internally by the framework; not exposed to users |
 
-## 10. Extension guide
+## 11. Extension guide
 
 The framework is layered, so adding a wrapper is straightforward:
 
@@ -294,7 +377,162 @@ When adding a new kind of wrapper, consider adding the corresponding widget to
 
 ---
 
-## 11. License
+## 12. Framework services
+
+The service layer added for P0/P1 keeps the lightweight, header-only design. Most pieces
+are already included by `cui++.hpp`; `binding.hpp` and `theme_sheet.hpp` remain opt-in.
+
+- **Focus and accessibility** (`focus.hpp`, included by `app.hpp`): `Widget::setFocusable()`,
+  `accessibleName()` / `accessibleRole()`, `onFocus()`, and `FocusManager` for traversal,
+  current focus and change callbacks. CUI still owns the visual focus ring and keyboard
+  handling; the C++ layer adds retained-tree semantics and screen-reader metadata.
+- **UI-thread dispatch**: `App::dispatch(fn)` is thread-safe; callbacks are drained before
+  the retained tree each frame, so worker threads can safely update widgets and properties.
+- **Tree services**: `Container::find<T>(id)`, `findById()`, `remove()`, `removeById()` and
+  `reparent()` walk the whole subtree, so references survive normal tree edits.
+- **Layout**: `Flex`, `Grid` and `Stack` join `Column` / `Row` / `Box` / `Card` / `ScrollView`.
+  `BoxStyle` exposes `min/maxWidth`, `min/maxHeight`, `columns`, `minColumnWidth`,
+  `direction()` and `wrap()` — CUI does the measuring, so there is no extra layout engine.
+- **Collection binding** (`binding.hpp`): `ObservableVector<T>` notifies on mutations;
+  `BindingGroup::bindItems()` synchronizes items to `Select`, `Segmented`, `RadioGroup` and
+  `ToggleGroup`. Pair it with `bindIndex()` for a separate selection `Property<int>`.
+- **Theme stylesheet** (`theme_sheet.hpp`): parse INI (`key = value`) or a flat JSON object,
+  save/load from disk, and apply to a live `ThemeStyle` with `applyThemeSheet(frame, sheet)`.
+  Colors use `#RRGGBB` or `#RRGGBBAA`. `ThemeSheet::capture(style)` snapshots current values.
+- **Packaging and CI**: `cmake --install` exports `cuiplusplus::cuiplusplus` and a
+  `cuiplusplusConfig.cmake`; the GitHub Actions workflow builds with GCC, Clang and MSVC.
+
+See `examples/framework_showcase.cpp` and `tests/framework_test.cpp` for complete usage.
+
+## 13. P2 framework services
+
+The P2 layer adds three more opt-in headers. None of them is pulled in by `cui++.hpp`,
+so applications that do not use them pay nothing.
+
+- **Internationalization** (`i18n.hpp`): `Catalog` parses INI or flat JSON message files;
+  `I18n` provides locale fallback chains (`zh_CN` -> `zh` -> fallback), CLDR-style plural
+  selection for major languages, `{0}` / `{n}` interpolation, locale-aware number and date
+  formatting without `<locale>`, and RTL hooks (`isRtl()`, `textDirection()`,
+  `mirror(Align/Justify/TextAlign)`). `I18n::strings()` feeds CUI's date controls.
+- **Settings** (`settings.hpp`): `Settings` stores typed values under dot-separated keys,
+  offers `scope("window.main")` views, INI/JSON serialization with format inferred from the
+  file extension, and schema migration via `setVersion()` / `migrate(target, fn)` /
+  `migrateKey(old, new)`.
+- **Undo/redo** (`undo.hpp`): `UndoCommand`, `ValueCommand<T>`, `PropertyCommand<T>` and
+  `LambdaCommand` feed an `UndoStack` with merge keys, a size limit, labels and change
+  callbacks. `UndoStack::track(property, key)` records property edits automatically;
+  consecutive edits collapse into one step. `beginTransaction()` groups several commands,
+  and `FormUndo` attaches FormModel fields by name.
+
+Typical use:
+
+```cpp
+#include <cui++/i18n.hpp>
+#include <cui++/settings.hpp>
+#include <cui++/undo.hpp>
+
+cuiplus::I18n i18n("zh_CN");
+i18n.add("zh_CN", "greeting", "你好, {0}");
+app.setStrings(i18n.strings());
+
+cuiplus::Settings settings;
+settings.set("profile.name", std::string("Ada"))
+        .set("view.items", 1);
+
+cuiplus::Property<std::string> name("Ada");
+cuiplus::UndoStack history;
+cuiplus::Connection tracked = history.track(name, "profile.name");
+name.set("Bob");
+history.undo();   // back to "Ada"
+```
+
+See `examples/framework_p2_showcase.cpp` and `tests/framework_p2_test.cpp`.
+
+## 14. SVG images
+
+Two opt-in headers add SVG support without pulling an XML parser into applications that
+do not need it. Neither is included by `cui++.hpp`.
+
+- **`svg.hpp`** — a small built-in SVG reader for text files or in-memory strings. It
+  handles `<rect>`, `<circle>`, `<ellipse>`, `<line>`, `<polyline>`, `<polygon>` and
+  `<path>`, plus `transform`, `viewBox`, linear/radial gradients, fill rules and
+  stroke attributes. `Svg` is a retained `Widget`; it parses once and caches one
+  RGBA texture per raster size. `Svg::rasterize()` also works without a window
+  (useful in tests and offline tools).
+- **`svg_binary.hpp`** — a separate, parser-free runtime for `.cuivg` files. Paths and
+  transforms are flattened at build time by `tools/svg_compile.cpp`; the runtime only
+  reads typed records and rasterizes them. The `CUIVG2` format uses a 40-byte header
+  and signed 16-bit fixed-point coordinates (`value = raw / 2^coordScale`), which are
+  smaller in code size and free of NaN cases compared with fp16. Rasterization happens
+  on demand, so the same asset can be redrawn at any resolution for HiDPI / 4K screens.
+
+The compiler is built as `cuixx_svg_compile` and can be invoked directly:
+
+```sh
+cuixx_svg_compile input.svg output.cuivg [--quality 3]
+```
+
+CMake compiles every file in `assets/icons/*.svg` into `.cuivg` automatically when
+`CUIXX_BUILD_SVG_TOOLS` is `ON` (the default). In a stripped Release build, the text
+SVG path adds about 187 KB of machine code and the binary path about 103 KB; the icon
+assets themselves shrink from 7,854 B to 3,768 B.
+
+Typical use:
+
+```cpp
+#include <cui++/svg.hpp>          // text SVG
+#include <cui++/svg_binary.hpp>   // compiled .cuivg (no XML/path parser)
+
+// Inline text SVG, parsed once, rasterized at 192x192, drawn at 96x96.
+root.adopt(Svg::fromMemory(
+    "<svg viewBox='0 0 64 64'><circle cx='32' cy='32' r='24' fill='#4f8cff'/></svg>",
+    SvgOptions().rasterSize(192, 192)
+                .width(Size::px(96)).height(Size::px(96))));
+
+// Precompiled icon, re-rasterized at 384x384 for a high-DPI display.
+root.adopt(std::unique_ptr<BinSvg>(new BinSvg(
+    "assets/icons/gradient-card.cuivg",
+    BinSvgOptions().rasterSize(384, 384)
+                   .width(Size::px(96)).height(Size::px(96)))));
+```
+
+See `examples/svg.cpp`, `examples/svg_binary.cpp`, `examples/svg_showcase.cpp` and the
+corresponding `tests/svg*_test.cpp`.
+
+## 15. Observable properties, binding and forms
+
+`binding.hpp` is opt-in and keeps view models independent of widget pointers.
+
+- **`Property<T>`** — a typed observable value with change notifications, equal-value
+  filtering and a re-entrancy-safe notification queue. `Connection` stops listening.
+- **`Binding<T>` / `BindingGroup`** — one-way and two-way binding between properties
+  and widgets, with text, value, bool, float and index adapters.
+- **`FormModel`** — named fields with `required()`, `minLength()`, `maxLength()`,
+  `email()` and `inRange()` validators, dirty tracking, `reset()` and `submit()`.
+  Validation messages flow back into ordinary properties, so labels can display them.
+- **`ObservableVector<T>`** — a notifying list; `BindingGroup::bindItems()` syncs it to
+  `Select`, `Segmented`, `RadioGroup` and `ToggleGroup`.
+
+Typical use:
+
+```cpp
+#include <cui++/binding.hpp>
+
+Property<std::string> name("Ada");
+FormModel form;
+form.add("name", name, required(), minLength(2));
+
+TextInput& input = root.add<TextInput>("Your name");
+BindingGroup bindings;
+bindings.bindText(name, input);   // two-way: edits update `name`
+
+if (form.submit()) { /* ... */ }
+```
+
+See `examples/binding.cpp`, `examples/binding_showcase.cpp` and
+`tests/binding_test.cpp`.
+
+## 16. License
 
 CUI++ is licensed under the **Apache License, Version 2.0**.
 

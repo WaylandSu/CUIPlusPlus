@@ -128,12 +128,77 @@ CMake 选项：
 | `CUI_SOURCE_DIR` | 自动查找 | CUI 源码目录（包含 `CMakeLists.txt`） |
 | `CUIXX_BUILD_EXAMPLES` | `ON` | 编译示例程序 |
 | `CUIXX_BUILD_TESTS` | `ON` | 编译 `cuixx_smoke` 测试 |
+| `CUIXX_BUILD_SVG_TOOLS` | `ON` | 编译 `cuixx_svg_compile`，构建时把 `.svg` 图标转成 `.cuivg` |
 | `CUIXX_BUILD_SHARED_CUI` | `OFF` | 将 CUI 编译为动态库而不是静态库 |
 | `CUIXX_DISABLE_CUI_LTO` | `ON` | 关闭 CUI 的 `-flto` 参数。工具链支持 LTO 时可设为 `OFF` |
 
 > 部分 MinGW 发行版不带 LTO 插件，因此默认关闭 LTO。该选项只影响 CUI 自身的 Release 编译参数。
 
-## 4. 运行示例与冒烟测试
+## 4. CUI 依赖详情
+
+CUI++ 是轻量的 C++11 header-only 封装层，不把 CUI 源码 vendoring 到本仓库中。
+CUI 通过**同一个 CMake 构建**从独立源码目录编译，因此两者始终使用相同的编译器、
+编译选项和构建配置。
+
+### CUI 版本
+
+要求并已验证的版本为 **CUI 1.4.0**（发布标签 `v1.4.0`，发布于 2026-11-11）。
+版本在 CUI 的 `CMakeLists.txt`（`project(... VERSION 1.4.0)`）与
+`include/cui/cui.h`（`CUI_VERSION_MAJOR 1`、`CUI_VERSION_MINOR 4`、
+`CUI_VERSION_PATCH 0`、`CUI_VERSION_STRING "1.4.0"`）中声明。上面的克隆命令固定
+使用 `v1.4.0`；跟踪 CUI 的 `master` 分支通常也可以，但更新的 API 或破坏性变更
+不属于已验证范围。
+
+CUI++ 只使用 `include/cui/cui.h` 暴露的 CUI 公共 C API。CUI 仍是独立的 MIT
+协议项目，见第 16 节。
+
+### 源码目录位置
+
+CUI++ 默认要求 CUI 检出目录与本仓库**同级**，相对于 CUI++ 仓库根目录：
+
+```
+parent/
+├── CUIPlusPlus/    # 本仓库（CUI++）
+└── CUI/            # CUI 源码：CUI/CMakeLists.txt、CUI/include/cui/cui.h
+```
+
+如果解压后的目录名为 `CUI-master`，也接受 `../CUI-master`。本仓库不包含 CUI
+源码副本；只要两份源码都在磁盘上，构建不需要包管理器或网络访问。
+
+如果 CUI 在其他位置，以下任意一种方式都可以覆盖默认路径（目录必须包含 CUI 的
+`CMakeLists.txt`）：
+
+- 直接调用 CMake 时使用 `-DCUI_SOURCE_DIR=/path/to/CUI`
+- 设置环境变量 `CUI_SOURCE_DIR=/path/to/CUI`
+- `scripts/build.sh` 使用 `--cui /path/to/CUI`，或 `scripts/build.ps1` 使用
+  `-CuiSource C:\path\to\CUI`
+
+### 构建脚本如何保证 CUI 与 CUI++ 一同编译通过
+
+`scripts/build.sh` 与 `scripts/build.ps1` 执行相同流程：
+
+1. 检查 CMake 3.14 或更高版本是否可用。
+2. 按顺序解析 CUI 目录：显式参数 / `CUI_SOURCE_DIR` 环境变量 / `../CUI` /
+   `../CUI-master`。若没有包含 `CMakeLists.txt` 的目录，脚本直接报错并给出克隆
+   命令，而不是留下难以理解的 CMake 配置错误。
+3. 使用 `-DCUI_SOURCE_DIR=<解析后的绝对路径>` 和指定的构建类型配置 CUI++。
+4. CUI++ 的 `CMakeLists.txt` 会强制设置适合封装层的 CUI 选项：
+   `CUI_BUILD_EXAMPLES=OFF`、`CUI_BUILD_TESTS=OFF`、`CUI_WITH_APP=ON`（CUI++ 需要
+   窗口与事件层），以及由 `CUIXX_BUILD_SHARED_CUI` 决定的 `CUI_BUILD_SHARED`
+   （默认静态库）。
+5. 通过 `add_subdirectory(CUI_SOURCE_DIR <build>/cui EXCLUDE_FROM_ALL)` 加入 CUI。
+   目标 `cui::cui` 链接到 header-only 的 `cuiplusplus` interface 目标，而每个
+   CUI++ 示例和测试又链接 `cuiplusplus::cuiplusplus`；因此 CMake 会先编译 CUI，
+   再把它链接到所有可执行文件。
+6. MinGW 下 `CUIXX_DISABLE_CUI_LTO` 默认为 `ON`：CUI 的 Release 构建默认启用
+   `-flto`，但部分 MinGW 发行版缺少 LTO 插件。仅当工具链支持 LTO 时才设为 `OFF`。
+7. 脚本随后编译全部目标并运行 `cuixx_smoke`（隐藏窗口、自动退出的测试），
+   以此验证 CUI + CUI++ 的组合构建。
+
+构建期的 SVG 编译器同样包含 `${CUI_SOURCE_DIR}/include`；示例则在可用时复用 CUI
+的 `cui_app_target()` 来设置 GUI 子系统与 Release 体积选项。
+
+## 5. 运行示例与冒烟测试
 
 可执行文件的位置取决于生成器：
 
@@ -159,7 +224,7 @@ CMake 选项：
 `examples/` 中的其他示例覆盖文本、按钮、输入框、菜单、对话框、表格、图表、停靠面板、
 画布绘制等；每个示例都有对应的 `cuixx_*` 目标。
 
-## 5. 在自己的 CMake 项目中使用
+## 6. 在自己的 CMake 项目中使用
 
 把 CUI++ 作为子目录加入，并链接 interface 目标：
 
@@ -174,6 +239,18 @@ add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE cuiplusplus::cuiplusplus)
 ```
 
+也可以把 CUI 与 CUI++ 一起安装到指定前缀，再用包的方式引用：
+
+```sh
+cmake --build build --target cui
+cmake --install build --prefix /path/to/prefix
+```
+
+```cmake
+find_package(cuiplusplus REQUIRED)
+target_link_libraries(my_app PRIVATE cuiplusplus::cuiplusplus)
+```
+
 由于 C++ 层是 header-only 的，也可以跳过 `add_subdirectory(CUIPlusPlus)`，自行链接 CUI：
 
 ```cmake
@@ -181,13 +258,13 @@ target_include_directories(my_app PRIVATE path/to/CUIPlusPlus/include)
 target_link_libraries(my_app PRIVATE cui::cui)
 ```
 
-## 6. 示例：studio.cpp
+## 7. 示例：studio.cpp
 
 `examples/studio.cpp` 是 CUI 官方 `examples/studio.c` 的 C++ 移植：一个引擎编辑器风格的
 Dock 工作区，包含工具栏、场景树、资源面板、自绘视口、可搜索日志和属性检查器。它演示了两种
 风格如何在同一个帧内协作。
 
-## 7. 用法一：retained 控件树（推荐）
+## 8. 用法一：retained 控件树（推荐）
 
 ```cpp
 #include <cui++/cui++.hpp>
@@ -224,7 +301,7 @@ int main() {
   自定义 `Window` 样式时也要保留 fill，否则 `Size::fill()` 子控件（例如 `Dockspace`）
   会得到 0 尺寸并显示为空白；`tests/smoke.cpp` 中有对应的回归断言。
 
-## 8. 用法二：immediate 回调（移植旧代码）
+## 9. 用法二：immediate 回调（移植旧代码）
 
 ```cpp
 App app(AppConfig().title("Immediate").size(480, 360));
@@ -251,7 +328,7 @@ return app.run();
 布局重置在 `onFrame` 中处理。不用 `App` 手动驱动帧时，`Context::paint()` 提供同样的
 `onPreFrame()` / `onFrame()` 钩子。
 
-## 9. 核心概念对照
+## 10. 核心概念对照
 
 | CUI (C) | CUI++ (C++) |
 |---|---|
@@ -263,7 +340,7 @@ return app.run();
 | 外部变量 `clicks`、`on` | 控件内部状态 + lambda 回调 |
 | `cui_button_ex` 等 `*_ex` 函数 | 由框架内部调用，用户不直接接触 |
 
-## 10. 扩展指南
+## 11. 扩展指南
 
 框架是分层的，新增封装比较直接：
 
@@ -279,7 +356,153 @@ return app.run();
 
 ---
 
-## 11. 许可证
+## 12. 框架服务
+
+P0/P1 新增的服务层延续轻量、header-only 的设计。大部分能力已由 `cui++.hpp` 包含；
+`binding.hpp` 与 `theme_sheet.hpp` 仍为按需引入。
+
+- **焦点与可访问性**（`focus.hpp`，由 `app.hpp` 包含）：`Widget::setFocusable()`、
+  `accessibleName()` / `accessibleRole()`、`onFocus()`，以及 `FocusManager` 的遍历、
+  当前焦点与变化回调。视觉焦点环与键盘处理仍由 CUI 负责；C++ 层补充 retained 树语义与
+  读屏所需的元数据。
+- **UI 线程 dispatch**：`App::dispatch(fn)` 线程安全；回调在每帧 retained 树绘制前排空，
+  工作线程可以安全地更新控件与属性。
+- **树服务**：`Container::find<T>(id)`、`findById()`、`remove()`、`removeById()` 与
+  `reparent()` 都会递归遍历子树，使引用在正常树操作后仍然可用。
+- **布局**：`Flex`、`Grid`、`Stack` 与既有 `Column` / `Row` / `Box` / `Card` / `ScrollView`
+  并存。`BoxStyle` 暴露 `min/maxWidth`、`min/maxHeight`、`columns`、`minColumnWidth`、
+  `direction()` 与 `wrap()`；测量仍由 CUI 完成，无需额外布局引擎。
+- **集合绑定**（`binding.hpp`）：`ObservableVector<T>` 在修改时通知；
+  `BindingGroup::bindItems()` 把列表同步到 `Select`、`Segmented`、`RadioGroup` 与
+  `ToggleGroup`。选中项可用单独的 `Property<int>` 配合 `bindIndex()`。
+- **主题样式表**（`theme_sheet.hpp`）：解析 INI（`key = value`）或扁平 JSON 对象，
+  可存取文件，并通过 `applyThemeSheet(frame, sheet)` 应用到实时 `ThemeStyle`。颜色使用
+  `#RRGGBB` 或 `#RRGGBBAA`；`ThemeSheet::capture(style)` 可快照当前值。
+- **打包与 CI**：`cmake --install` 导出 `cuiplusplus::cuiplusplus` 与
+  `cuiplusplusConfig.cmake`；GitHub Actions 使用 GCC、Clang 与 MSVC 构建验证。
+
+完整用法见 `examples/framework_showcase.cpp` 与 `tests/framework_test.cpp`。
+
+## 13. P2 框架服务
+
+P2 新增三个按需头文件，均不会被 `cui++.hpp` 自动包含；不使用它们的应用没有任何体积开销。
+
+- **国际化**（`i18n.hpp`）：`Catalog` 解析 INI 或扁平 JSON 文案文件；`I18n` 提供地区回退链
+  （`zh_CN` -> `zh` -> 兜底目录）、主流语言的 CLDR 风格复数选择、`{0}` / `{n}` 插值、
+  不依赖 `<locale>` 的区域化数字与日期格式，以及 RTL 钩子（`isRtl()`、`textDirection()`、
+  `mirror(Align/Justify/TextAlign)`）。`I18n::strings()` 可直接交给 CUI 日期控件。
+- **设置持久化**（`settings.hpp`）：`Settings` 以点分键存储类型化值，支持
+  `scope("window.main")` 作用域视图、按扩展名自动选择 INI/JSON 序列化，以及通过
+  `setVersion()` / `migrate(target, fn)` / `migrateKey(old, new)` 进行版本迁移。
+- **撤销/重做**（`undo.hpp`）：`UndoCommand`、`ValueCommand<T>`、`PropertyCommand<T>` 与
+  `LambdaCommand` 进入 `UndoStack`，支持合并键、历史长度限制、标签与变更回调。
+  `UndoStack::track(property, key)` 自动记录属性修改，连续编辑合并为一步；
+  `beginTransaction()` 可将多条命令归为一步；`FormUndo` 按字段名绑定 FormModel 字段。
+
+典型用法：
+
+```cpp
+#include <cui++/i18n.hpp>
+#include <cui++/settings.hpp>
+#include <cui++/undo.hpp>
+
+cuiplus::I18n i18n("zh_CN");
+i18n.add("zh_CN", "greeting", "你好, {0}");
+app.setStrings(i18n.strings());
+
+cuiplus::Settings settings;
+settings.set("profile.name", std::string("Ada"))
+        .set("view.items", 1);
+
+cuiplus::Property<std::string> name("Ada");
+cuiplus::UndoStack history;
+cuiplus::Connection tracked = history.track(name, "profile.name");
+name.set("Bob");
+history.undo();   // 回到 "Ada"
+```
+
+完整用法见 `examples/framework_p2_showcase.cpp` 与 `tests/framework_p2_test.cpp`。
+
+## 14. SVG 图片
+
+两个按需头文件提供 SVG 支持；不需要 SVG 的程序不会因此引入 XML 解析器，二者都不会被
+`cui++.hpp` 自动包含。
+
+- **`svg.hpp`**：内置轻量 SVG 读取器，支持文本或内存字符串。可处理 `<rect>`、
+  `<circle>`、`<ellipse>`、`<line>`、`<polyline>`、`<polygon>` 和 `<path>`，以及 `transform`、
+  `viewBox`、线性/径向渐变、填充规则和描边属性。`Svg` 是 retained `Widget`，只解析一次，
+  并按光栅尺寸缓存一份 RGBA 纹理。`Svg::rasterize()` 无需窗口即可使用，便于测试与离线工具。
+- **`svg_binary.hpp`**：独立的、无解析器的 `.cuivg` 运行时。路径和变换在构建期由
+  `tools/svg_compile.cpp` 展平，运行时只读取类型化记录并光栅化。`CUIVG2` 格式使用
+  40 字节文件头和带符号 16 位定点坐标（`value = raw / 2^coordScale`）；相比 fp16，
+  解码机器码更小且没有 NaN 问题。光栅化按需进行，同一资源可在 HiDPI / 4K 屏幕上以任意
+  分辨率重绘。
+
+编译器目标名为 `cuixx_svg_compile`，也可直接调用：
+
+```sh
+cuixx_svg_compile input.svg output.cuivg [--quality 3]
+```
+
+`CUIXX_BUILD_SVG_TOOLS` 为 `ON`（默认）时，CMake 会自动把 `assets/icons/*.svg` 全部编译为
+`.cuivg`。在裁剪后的 Release 构建中，文本 SVG 路径约增加 187 KB 机器码，二进制路径约增加
+103 KB；图标资源本身从 7,854 B 减小到 3,768 B。
+
+典型用法：
+
+```cpp
+#include <cui++/svg.hpp>          // 文本 SVG
+#include <cui++/svg_binary.hpp>   // 预编译 .cuivg（无 XML/path 解析器）
+
+// 内联文本 SVG，解析一次，按 192x192 光栅化，显示为 96x96。
+root.adopt(Svg::fromMemory(
+    "<svg viewBox='0 0 64 64'><circle cx='32' cy='32' r='24' fill='#4f8cff'/></svg>",
+    SvgOptions().rasterSize(192, 192)
+                .width(Size::px(96)).height(Size::px(96))));
+
+// 预编译图标，按 384x384 光栅化以适配高分屏。
+root.adopt(std::unique_ptr<BinSvg>(new BinSvg(
+    "assets/icons/gradient-card.cuivg",
+    BinSvgOptions().rasterSize(384, 384)
+                   .width(Size::px(96)).height(Size::px(96)))));
+```
+
+参见 `examples/svg.cpp`、`examples/svg_binary.cpp`、`examples/svg_showcase.cpp` 以及对应的
+`tests/svg*_test.cpp`。
+
+## 15. 可观察属性、数据绑定与表单
+
+`binding.hpp` 为按需头文件，使视图模型不依赖任何控件指针。
+
+- **`Property<T>`**：带类型可观察值，支持变更通知、相等值过滤和可重入安全的通知队列；
+  `Connection` 可断开监听。
+- **`Binding<T>` / `BindingGroup`**：属性与控件之间的单向/双向绑定，提供文本、数值、
+  布尔、浮点和索引适配器。
+- **`FormModel`**：命名字段，支持 `required()`、`minLength()`、`maxLength()`、`email()`、
+  `inRange()` 校验器，以及脏跟踪、`reset()` 与 `submit()`。校验消息回写到普通属性，
+  便于标签显示。
+- **`ObservableVector<T>`**：带通知的列表；`BindingGroup::bindItems()` 可将其同步到
+  `Select`、`Segmented`、`RadioGroup` 和 `ToggleGroup`。
+
+典型用法：
+
+```cpp
+#include <cui++/binding.hpp>
+
+Property<std::string> name("Ada");
+FormModel form;
+form.add("name", name, required(), minLength(2));
+
+TextInput& input = root.add<TextInput>("Your name");
+BindingGroup bindings;
+bindings.bindText(name, input);   // 双向：编辑会更新 `name`
+
+if (form.submit()) { /* ... */ }
+```
+
+参见 `examples/binding.cpp`、`examples/binding_showcase.cpp` 与 `tests/binding_test.cpp`。
+
+## 16. 许可证
 
 CUI++ 使用 **Apache License 2.0** 协议。
 

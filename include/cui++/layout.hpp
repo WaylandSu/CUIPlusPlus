@@ -37,16 +37,57 @@ private:
     BoxStyle style_;
 };
 
-/* A generic box (stack / grid via BoxStyle id and dir overrides). */
+/* A generic box; BoxStyle::direction() selects column / row / stack / grid. */
 class Box : public Container {
 public:
-    explicit Box(BoxStyle style = BoxStyle()) : style_(std::move(style)) {}
+    explicit Box(BoxStyle style = BoxStyle())
+        : style_(std::move(style)), dir_(LayoutDirection::Column) {}
     void paint(Frame& f) override {
-        BoxScope scope(f.native(), style_.native(), CUI_COLUMN);
+        BoxScope scope(f.native(), style_.native(), detail::to_c(dir_));
         paintChildren(f);
     }
-private:
+    Box& direction(LayoutDirection v) { dir_ = v; return *this; }
+protected:
     BoxStyle style_;
+private:
+    LayoutDirection dir_;
+};
+
+/* Flex container: a row or column with wrapping and distribution options.
+ * Constraints go on BoxStyle (min/max size, width/height Size). */
+class Flex : public Box {
+public:
+    explicit Flex(LayoutDirection dir = LayoutDirection::Row,
+                  BoxStyle style = BoxStyle())
+        : Box(std::move(style)) { direction(dir); }
+};
+
+/* Grid container: fixed column count or CUI's auto-fit min column width. */
+class Grid : public Box {
+public:
+    explicit Grid(int columns, BoxStyle style = BoxStyle())
+        : Box(std::move(style)) {
+        styleRef().columns(columns);
+        direction(LayoutDirection::Grid);
+    }
+    explicit Grid(float minColumnWidth, BoxStyle style = BoxStyle())
+        : Box(std::move(style)) {
+        styleRef().minColumnWidth(minColumnWidth);
+        direction(LayoutDirection::Grid);
+    }
+    Grid& gap(float v) { styleRef().gap(v); return *this; }
+    Grid& columns(int v) { styleRef().columns(v); return *this; }
+    Grid& minColumnWidth(float v) { styleRef().minColumnWidth(v); return *this; }
+private:
+    BoxStyle& styleRef() { return style_; }
+};
+
+/* Overlapping children, painted in insertion order. */
+class Stack : public Box {
+public:
+    explicit Stack(BoxStyle style = BoxStyle()) : Box(std::move(style)) {
+        direction(LayoutDirection::Stack);
+    }
 };
 
 /* A bordered surface card. */

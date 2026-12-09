@@ -16,15 +16,22 @@
  * Layering (each header is self-contained):
  *   types.hpp   -> enums, Size, Color, BoxStyle, AppConfig
  *   frame.hpp   -> Frame (per-frame drawing context, the "cui_frame")
- *   widget.hpp  -> Widget / Container base classes
+ *   widget.hpp  -> Widget / Container base classes, accessibility metadata,
+ *                  tree services (find / remove / reparent)
+ *   focus.hpp   -> FocusManager (retained-tree focus semantics, callbacks)
  *   widgets.hpp -> Button, Label, Toggle, Slider, TextInput, ...
- *   layout.hpp  -> Column, Row, Card, ScrollView
+ *   layout.hpp  -> Column, Row, Box, Flex, Grid, Stack, Card, ScrollView
  *   window.hpp  -> Window (root container)
  *   app.hpp     -> App (event loop around cui_app)
  *   context.hpp -> Context + SoftwareRenderer / GlRenderer (headless / embed)
  *
  * Opt-in add-ons (include explicitly when needed):
- *   binding.hpp -> Property<T>, BindingGroup, FormModel (data binding)
+ *   binding.hpp -> Property<T>, ObservableVector<T>, BindingGroup, FormModel
+ *   focus.hpp -> retained-tree focus semantics and accessibility metadata
+ *   theme_sheet.hpp -> lightweight stylesheet + INI / flat-JSON serialization
+ *   i18n.hpp -> catalogs, plural rules, locale number/date, RTL hooks
+ *   settings.hpp -> scoped settings with INI / JSON persistence + migration
+ *   undo.hpp -> command stack, mergeable commands, property/form tracking
  *   svg.hpp     -> text SVG rasterizer and Svg widget
  *   svg_binary.hpp -> .cuivg binary display-list runtime (no XML parsing)
  */
